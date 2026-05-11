@@ -8,7 +8,12 @@ import json
 # Add the parent directory to Python path for imports
 sys.path.append(os.path.dirname(os.path.dirname(__file__)))
 
-app = Flask(__name__)
+# Get the parent directory path for templates and static files
+parent_dir = os.path.dirname(os.path.dirname(__file__))
+template_dir = os.path.join(parent_dir, 'templates')
+static_dir = os.path.join(parent_dir, 'static')
+
+app = Flask(__name__, template_folder=template_dir, static_folder=static_dir)
 app.secret_key = os.environ.get('FLASK_SECRET_KEY', 'super_secret_dummy_key_for_flash_messages')
 
 # Use Vercel's tmp directory for database
