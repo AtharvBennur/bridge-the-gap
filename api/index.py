@@ -1,15 +1,12 @@
 import os
 import sys
-from dotenv import load_dotenv
-load_dotenv()
-
-# Add the parent directory to Python path for imports
-sys.path.append(os.path.dirname(os.path.dirname(__file__)))
-
 from flask import Flask, render_template, request, redirect, url_for, flash, session
 from functools import wraps
 import sqlite3
-from boto3_services import upload_verification_docs, generate_ai_summary, publish_notification, update_rating_metrics
+import json
+
+# Add the parent directory to Python path for imports
+sys.path.append(os.path.dirname(os.path.dirname(__file__)))
 
 app = Flask(__name__)
 app.secret_key = os.environ.get('FLASK_SECRET_KEY', 'super_secret_dummy_key_for_flash_messages')
@@ -19,10 +16,11 @@ DB_PATH = os.path.join('/tmp', 'bridgethegap.db')
 
 # Initialize database if it doesn't exist
 def init_db():
-    if not os.path.exists(DB_PATH):
-        conn = sqlite3.connect(DB_PATH)
-        # Create tables (copy from init_db.py)
-        conn.executescript('''
+    try:
+        if not os.path.exists(DB_PATH):
+            conn = sqlite3.connect(DB_PATH)
+            # Create tables (copy from init_db.py)
+            conn.executescript('''
             CREATE TABLE users (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 name TEXT NOT NULL,
@@ -64,17 +62,23 @@ def init_db():
                 FOREIGN KEY (user_id) REFERENCES users (id)
             );
         ''')
-        conn.commit()
-        conn.close()
+            conn.commit()
+            conn.close()
+    except Exception as e:
+        print(f"Database initialization error: {e}")
 
 # Initialize database on startup
 init_db()
 
 # --- DB HELPER ---
 def get_db():
-    conn = sqlite3.connect(DB_PATH)
-    conn.row_factory = sqlite3.Row
-    return conn
+    try:
+        conn = sqlite3.connect(DB_PATH)
+        conn.row_factory = sqlite3.Row
+        return conn
+    except Exception as e:
+        print(f"Database connection error: {e}")
+        return None
 
 # --- AUTH DECORATOR ---
 def login_required(f):
@@ -104,33 +108,42 @@ ALL_SECTORS = ['Healthcare', 'Technology', 'Defense & Aerospace', 'Finance & Ban
 # Copy all routes from app.py here...
 @app.route('/')
 def index():
-    if 'user_id' in session:
-        return redirect(url_for('profile'))
-    return render_template('landing.html')
+    try:
+        if 'user_id' in session:
+            return redirect(url_for('profile'))
+        return render_template('landing.html')
+    except Exception as e:
+        return f"Error: {str(e)}", 500
 
 @app.route('/login', methods=['GET', 'POST'])
 def login():
-    if request.method == 'POST':
-        email = request.form['email']
-        password = request.form['password']
-        
-        conn = get_db()
-        user = conn.execute('SELECT * FROM users WHERE email = ? AND password = ?', (email, password)).fetchone()
-        conn.close()
-        
-        if user:
-            session['user_id'] = user['id']
-            session['user_role'] = user['role']
-            session['user_name'] = user['name']
-            flash('Login successful!', 'success')
+    try:
+        if request.method == 'POST':
+            email = request.form['email']
+            password = request.form['password']
             
-            if not user['verified']:
-                return redirect(url_for('setup_profile'))
-            return redirect(url_for('profile'))
-        else:
-            flash('Invalid email or password.', 'danger')
-            
-    return render_template('login.html')
+            conn = get_db()
+            if conn:
+                user = conn.execute('SELECT * FROM users WHERE email = ? AND password = ?', (email, password)).fetchone()
+                conn.close()
+                
+                if user:
+                    session['user_id'] = user['id']
+                    session['user_role'] = user['role']
+                    session['user_name'] = user['name']
+                    flash('Login successful!', 'success')
+                    
+                    if not user['verified']:
+                        return redirect(url_for('setup_profile'))
+                    return redirect(url_for('profile'))
+                else:
+                    flash('Invalid email or password.', 'danger')
+            else:
+                flash('Database connection error.', 'danger')
+                
+        return render_template('login.html')
+    except Exception as e:
+        return f"Error: {str(e)}", 500
 
 @app.route('/register', methods=['GET', 'POST'])
 def register():
