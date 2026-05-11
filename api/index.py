@@ -4,6 +4,7 @@ from flask import Flask, render_template, request, redirect, url_for, flash, ses
 from functools import wraps
 import sqlite3
 import json
+import tempfile
 
 # Add the parent directory to Python path for imports
 sys.path.append(os.path.dirname(os.path.dirname(__file__)))
@@ -74,6 +75,34 @@ def init_db():
 
 # Initialize database on startup
 init_db()
+
+# --- MOCK AWS FUNCTIONS (for Vercel deployment without AWS) ---
+def upload_verification_docs(file, user_id):
+    """Mock function to simulate file upload without AWS"""
+    try:
+        # Save file temporarily to simulate upload
+        if file and file.filename:
+            filename = f"doc_{user_id}_{file.filename}"
+            # For now, just return a mock URL
+            return f"https://mock-s3-url.com/documents/{filename}"
+        return None
+    except Exception as e:
+        print(f"File upload error: {e}")
+        return None
+
+def publish_notification(message):
+    """Mock function to simulate SNS notification"""
+    print(f"Mock SNS notification: {message}")
+    return True
+
+def generate_ai_summary(content):
+    """Mock function to simulate AI summary generation"""
+    return f"AI Summary: {content[:100]}..."
+
+def update_rating_metrics(user_id, rating):
+    """Mock function to simulate rating update"""
+    print(f"Mock rating update: User {user_id} rated {rating}")
+    return True
 
 # --- DB HELPER ---
 def get_db():
@@ -193,37 +222,51 @@ def logout():
 @app.route('/setup_profile', methods=['GET', 'POST'])
 @login_required
 def setup_profile():
-    user_id = session['user_id']
-    role = session['user_role']
-    conn = get_db()
+    try:
+        user_id = session['user_id']
+        role = session['user_role']
+        conn = get_db()
+        
+        if not conn:
+            flash('Database connection error.', 'danger')
+            return render_template('setup_profile.html', role=role, sectors=ALL_SECTORS)
     
-    if request.method == 'POST':
-        phone = request.form.get('phone', '')
-        
-        govt_id_file = request.files.get('govt_id')
-        if govt_id_file and govt_id_file.filename != '':
-            s3_link = upload_verification_docs(govt_id_file, user_id)
-            conn.execute('INSERT INTO documents (user_id, doc_type, s3_link) VALUES (?, ?, ?)', (user_id, 'Govt ID', s3_link))
-        
-        if role == 'student':
-            learning_goals = request.form.get('learning_goals', '')
-            conn.execute('UPDATE users SET phone = ?, learning_goals = ?, verified = 1 WHERE id = ?', (phone, learning_goals, user_id))
-        else:
-            sector = request.form.get('sector', '')
-            legacy_bio = request.form.get('legacy_bio', '')
-            achievements = request.form.get('achievements', '')
-            education = request.form.get('education', '')
+        if request.method == 'POST':
+            phone = request.form.get('phone', '')
             
-            conn.execute('UPDATE users SET phone = ?, sector = ?, legacy_bio = ?, achievements = ?, education = ?, verified = 1 WHERE id = ?', 
-                         (phone, sector, legacy_bio, achievements, education, user_id))
+            govt_id_file = request.files.get('govt_id')
+            if govt_id_file and govt_id_file.filename != '':
+                try:
+                    s3_link = upload_verification_docs(govt_id_file, user_id)
+                    if s3_link:
+                        conn.execute('INSERT INTO documents (user_id, doc_type, s3_link) VALUES (?, ?, ?)', (user_id, 'Govt ID', s3_link))
+                except Exception as e:
+                    print(f"File upload error: {e}")
+                    flash('Error uploading file. Please try again.', 'danger')
+            
+            if role == 'student':
+                learning_goals = request.form.get('learning_goals', '')
+                conn.execute('UPDATE users SET phone = ?, learning_goals = ?, verified = 1 WHERE id = ?', (phone, learning_goals, user_id))
+            else:
+                sector = request.form.get('sector', '')
+                legacy_bio = request.form.get('legacy_bio', '')
+                achievements = request.form.get('achievements', '')
+                education = request.form.get('education', '')
+                
+                conn.execute('UPDATE users SET phone = ?, sector = ?, legacy_bio = ?, achievements = ?, education = ?, verified = 1 WHERE id = ?', 
+                             (phone, sector, legacy_bio, achievements, education, user_id))
 
-        conn.commit()
+            conn.commit()
+            conn.close()
+            flash('Profile and Verification Vault updated successfully!', 'success')
+            return redirect(url_for('profile'))
+            
         conn.close()
-        flash('Profile and Verification Vault updated successfully!', 'success')
-        return redirect(url_for('profile'))
-        
-    conn.close()
-    return render_template('setup_profile.html', role=role, sectors=ALL_SECTORS)
+        return render_template('setup_profile.html', role=role, sectors=ALL_SECTORS)
+    except Exception as e:
+        print(f"Setup profile error: {e}")
+        flash(f'Error: {str(e)}', 'danger')
+        return render_template('setup_profile.html', role=session.get('user_role', 'student'), sectors=ALL_SECTORS)
 
 @app.route('/profile')
 @login_required
