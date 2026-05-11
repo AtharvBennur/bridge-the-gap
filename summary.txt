@@ -1,0 +1,264 @@
+PROJECT SUMMARY: BridgeTheGap (Updated)
+=======================================
+
+1) PROJECT OVERVIEW
+-------------------
+BridgeTheGap is a Flask-based mentorship platform that connects students with retired professionals for structured 1-on-1 sessions. The product emphasis is trust-first onboarding ("Verification Vault"), guided matching ("Wisdom Match Quiz"), and role-aware experiences for both mentors and learners.
+
+Core user journeys:
+- Student journey: register -> complete verification -> browse mentors -> request session -> attend meeting -> rate mentor.
+- Retiree journey: register -> complete stricter verification -> toggle mentor availability -> accept/deny requests -> run session -> assign action items -> rate student.
+- Reverse-mentorship journey: students can enable Tech-Help mode so retirees can request technical help from them.
+
+
+2) CURRENT TECH STACK
+---------------------
+- Backend: Python + Flask (`app.py`)
+- Database: SQLite (`bridgethegap.db`)
+- Frontend: Jinja templates + Bootstrap 5 + Bootstrap Icons + custom CSS (`static/css/style.css`)
+- Cloud integration status: AWS capabilities are largely mocked/simulated in code paths and UI messaging.
+
+
+3) BACKEND ARCHITECTURE (`app.py`)
+-----------------------------------
+Application structure:
+- Flask app with session-based auth and a `login_required` decorator.
+- Shared SQLite connection helper `get_db()`.
+- Role-driven route behavior for student vs retiree.
+
+Authentication and onboarding:
+- `/register`: creates user with role and quiz answers (stored as JSON string).
+- `/login`: validates credentials, stores session keys (`user_id`, `user_role`, `user_name`).
+- `/setup_profile`: mandatory post-registration profile completion + document capture.
+- `/logout`: clears session.
+
+Main product modules:
+- `/profile`: Identity Hub with verified documents and role-specific profile sections.
+- `/tracker`: student growth tracker or retiree mentor dashboard.
+- `/news`: sector-filtered "Industry Pulse".
+- `/booking`: mentor directory + sector filtering + compatibility score + time-slot conflict handling.
+- `/book_session/<retiree_id>`: creates pending session requests after collision check.
+- `/accept_session/<session_id>` and `/deny_session/<session_id>`: mentor triage actions.
+- `/meeting/<session_id>`: live session workspace simulation (video + whiteboard + translation UI).
+- `/rate_session/<session_id>`: mutual star rating and rolling average update.
+
+Feature toggles:
+- `/toggle_mentor_mode`: retires can go visible/hidden in market.
+- `/toggle_tech_help`: students can opt into reverse mentorship.
+
+Session productivity APIs:
+- `/api/generate_summary/<session_id>`: mocked AI summary generation and persistence.
+- `/api/save_homework/<session_id>`: saves mentor action items for session follow-up.
+
+
+4) DATABASE MODEL (`init_db.py`)
+--------------------------------
+Tables:
+- `users`
+  - Identity: name, email (unique), password, role
+  - Status/flags: verified, mentor_mode, tech_help_mode
+  - Quality metrics: avg_rating, review_count
+  - Matching profile: quiz_answers
+  - Profile metadata: phone, sector, legacy_bio, achievements, education, learning_goals
+  - Incentives: time_credits
+- `documents`
+  - user_id, doc_type, s3_link
+  - Stores Verification Vault records for identity, education, and work-experience proof
+- `sessions`
+  - student_id, retiree_id, date, time, subject, status
+  - Post-session fields: mentor_stars, student_stars, homework_tasks, key_takeaways
+
+Seed data:
+- Four dummy retiree mentors + one dummy student.
+- Retirees include sector and rating metadata to support booking/tracker UI immediately.
+
+
+5) FRONTEND EXPERIENCE (TEMPLATES + CSS)
+----------------------------------------
+Global shell (`base.html`):
+- Dynamic navbar for guest/authenticated contexts.
+- Two layout modes:
+  - Public/auth pages use full-width `content` block.
+  - Product pages use `app_content` with a right ad sidebar.
+- Shared flash-message system for route outcomes.
+
+Landing and auth:
+- `landing.html`: mission-focused marketing, trust framing, feature highlights.
+- `login.html`, `register.html`: clean onboarding UI with embedded quiz on registration.
+
+Trust onboarding:
+- `setup_profile.html`:
+  - Required government ID upload.
+  - Dynamic education blocks (JavaScript "Add Education" flow).
+  - Retiree-specific mandatory work-experience proof.
+
+Identity and engagement:
+- `profile.html`: verified vault view, role-specific profile details, tech-help toggle for students.
+- `tracker.html`:
+  - Student: progress bar + session history.
+  - Retiree: mentor mode toggle + pending queue + accepted session table.
+
+Discovery and booking:
+- `news.html`: sector-filtered cards with "Mentor's Take".
+- `booking.html`:
+  - Sector-filtered mentor cards.
+  - Match percentage from quiz similarity.
+  - Modal booking form with date/time/subject.
+  - JS disables already booked slots using server-provided session occupancy data.
+
+Live learning and closure:
+- `meeting.html`:
+  - Simulated Chime call surface.
+  - Interactive whiteboard canvas.
+  - Mock live translation captions.
+  - AI summary trigger + homework assignment flow.
+- `rate_session.html`:
+  - Interactive 5-star input.
+  - Updates cross-user reputation metrics.
+
+Design system (`style.css`):
+- Light professional theme with `--trust-blue` as brand color.
+- Shared card, badge, button, progress, and ad-sidebar styles.
+- Bootstrap utility-first approach with custom semantic classes.
+
+
+6) MATCHING AND TRUST LOGIC
+---------------------------
+Trust and eligibility controls:
+- Users are routed to setup until marked `verified`.
+- Student booking limited by slot collision checks (`pending` + `accepted` considered blocked).
+- Mentor visibility controlled by `mentor_mode`.
+- Retirees cannot book other retirees as mentors.
+
+Matching logic:
+- Registration quiz answers are stored as JSON in DB.
+- Booking flow compares learner and mentor quiz answers and computes a percent match.
+- Match score shown as a "Vibe Match" badge in mentor cards.
+
+
+7) REPORTING-RELEVANT FEATURE COVERAGE
+--------------------------------------
+Implemented and visible:
+- Account lifecycle: register/login/logout
+- Verification vault document capture
+- Role-based dashboards
+- Session request workflow (pending/accepted/denied)
+- In-session assist features (summary mock + homework save)
+- Two-way rating and rolling average maintenance
+
+Partially implemented / mocked:
+- AWS integrations are represented by placeholders, logs, and UI labels (not production SDK flow end-to-end).
+
+
+8) OPERATIONAL NOTES / TECHNICAL DEBT
+-------------------------------------
+Important current limitations:
+- Passwords stored in plain text (no hashing).
+- File uploads currently simulate S3 links without persisted binary storage.
+- Several AWS actions are simulated with flash messages or fixed delays.
+- SQLite is single-file/local and not multi-tenant production-grade.
+- Session authorization checks for meeting/rating routes are minimal; stricter participant-level checks are advisable.
+
+
+9) QUICK START (LOCAL)
+----------------------
+1. Initialize DB: run `init_db.py`
+2. Start app: run `app.py`
+3. Open app in browser on port 5000
+4. Use seeded accounts or register new users to test full flows.
+
+
+10) FINAL STATUS
+----------------
+BridgeTheGap is a functional role-based mentorship MVP with strong UX scaffolding, clear trust-centric onboarding, and realistic placeholders for future AWS-powered production capabilities.
+PROJECT SUMMARY: BridgeTheGap
+========================================
+
+1. PROJECT CONCEPT & GOAL
+----------------------------------------
+BridgeTheGap is a high-integrity "Human Library" web application. It connects ambitious students with retired professionals (industry veterans) for 1-on-1 mentorship. The platform is built around a "Trust Infrastructure"—a rigorous verification process where mentors must prove their credentials via document uploads before they can host sessions.
+
+2. TECHNOLOGY STACK
+----------------------------------------
+- Backend: Python 3, Flask framework.
+- Database: SQLite (local development simulation for what will eventually be Amazon DynamoDB).
+- Frontend: HTML5, Jinja2 Templating, Vanilla CSS (`style.css`), Bootstrap 5, Bootstrap Icons.
+- Cloud Integrations (Simulated via placeholders): AWS S3 (storage), AWS Rekognition (AI ID verification), AWS SNS (email/SMS alerts), AWS Chime (video calling).
+
+3. DATABASE SCHEMA (`bridgethegap.db`)
+----------------------------------------
+The database consists of three core tables:
+- `users`: Stores all accounts (id, name, email, password, role ['student' or 'retiree'], verified [boolean], mentor_mode [boolean], phone, sector, legacy_bio, achievements, education, learning_goals, time_credits).
+- `documents`: Stores the Verification Vault immutable uploads (id, user_id, doc_type, s3_link).
+- `sessions`: Stores 1-on-1 booking requests (id, student_id, retiree_id, date, time, subject, status ['pending', 'accepted', 'denied']).
+
+4. FRONTEND DEEP-DIVE (UI / UX ARCHITECTURE)
+----------------------------------------
+Theme & Aesthetics: 
+The app strictly uses a "Light & Mild Professional" theme to convey trust and corporate reliability. The primary brand color is `var(--trust-blue)` (#0366d6). It utilizes white cards with soft shadows (`shadow-sm`), rounded borders, and pill-shaped buttons. No dark mode is present.
+
+A. The Shell (`base.html` & `style.css`)
+- Navbar: Sticky, uses a glassmorphism effect (`backdrop-filter: blur(10px)`) with a white background (`rgba(255,255,255,0.95)`). 
+  - Dynamic Rendering: If a user is on an authentication page (Login, Register, Setup Profile), the navigation links are completely hidden, showing only the Logo. 
+  - If a guest, it shows anchor links to the Landing Page. If authenticated, it shows pill-shaped navigation links and a user dropdown.
+- Layout: 
+  - Auth/Landing pages use `{% block content %}` for full-width 12-column layouts.
+  - Core App pages use `{% block app_content %}` which occupies 9 columns. The remaining 3 columns feature a fixed Sidebar containing a looping, silent "Sponsored Video Ad" simulating platform monetization.
+
+B. The Hook (`landing.html`)
+- Hero Section: Large centered text introducing the Human Library concept with "Join as Student/Mentor" buttons.
+- Features Grid: 4-column grid with custom icons explaining the core modules.
+- The Challenge & Trust Vault: Alternating rows explaining the problem of senior isolation and the solution of Immutable Document verification.
+
+C. Trust Infrastructure Onboarding (`setup_profile.html`)
+- The "Verification Vault". Required immediately after registration.
+- Common Fields: Profile Photo, Govt ID file upload.
+- Retiree Fields: Sector dropdown, Legacy Bio, Achievements.
+- Student Fields: Learning Goals.
+- Dynamic Education Module: Powered by Vanilla JavaScript. Users click "Add Education" to inject a new form block. Each block requires a "Level of Degree" dropdown (10th, 12th, Bachelor's, etc.), an "Institution Name" text input, and an "Upload Certificate" file input.
+
+D. Identity Hub (`profile.html`)
+- Displays the user's data. 
+- Features a "Verification Vault" section where their uploaded documents are listed alongside green `<i class="bi bi-check-circle-fill"></i>` badges to visually prove their trustworthiness to visitors.
+
+E. Mentor Dashboard & Growth Tracker (`tracker.html`)
+- This is a dual-view page completely dependent on the user's role.
+- IF STUDENT (Growth Tracker): 
+  - Displays a Bootstrap Progress Bar tracking "Sessions Attended / 10 Target".
+  - Displays "Skill Badges" earned.
+  - Shows a table of "Your Sessions" listing all requested sessions (Date, Time, Subject) and their current status badges (Pending [Warning], Accepted [Success], Denied [Danger]).
+- IF RETIREE (Mentor Dashboard):
+  - Mentor Mode Toggle: A form with a large button toggling `mentor_mode` ON (Success color) or OFF (Secondary color).
+  - Pending Requests Queue: Displays incoming student requests as a grid of cards. Each card shows the student name, date/time badge, the topic of doubt, and full-width "Accept" and "Deny" buttons.
+  - Upcoming Sessions: A table of accepted sessions featuring a "Join Call" button (AWS Chime simulation).
+
+F. Industry Pulse (`news.html`)
+- A professional news feed.
+- UI: Uses `glass-card` styling with a right-aligned Sector Badge. 
+- Features a unique "Mentor's Take" block attached to the bottom of each article. This block has a light-blue background and a left border, displaying a quote from an industry veteran annotating the news.
+
+G. Wisdom Market (`booking.html`)
+- The core directory to find Mentors.
+- Sector Filters: Top-right aligned pill buttons (`btn-outline-primary`) to filter mentors by industry.
+- Mentor Cards: Grid layout. Shows the mentor's initial in a blue circle, their name, role, and sector badge.
+- Role Logic: 
+  - Retirees see a blue "Host Mode Active" alert at the top, and the "Request Session" buttons on cards are disabled/greyed out.
+  - Students see a primary "Request Session (30m)" button.
+- The Booking Modal (Frontend JS Logic):
+  - Clicking "Request Session" opens a Bootstrap Modal.
+  - Contains a Date input (`type="date"`) locked to minimum 'today'.
+  - Contains a Time select dropdown featuring strict 30-minute intervals (Morning: 10:00 AM - 1:00 PM, Afternoon: 3:00 PM - 5:00 PM).
+  - Contains a Subject textarea for the student to explain their doubt.
+  - JavaScript Conflict Prevention: A `<script>` tag at the bottom receives a JSON dictionary of `booked_times` from Flask. When the student changes the Date input, the script checks if any 30-minute slots on that date are already booked for that specific mentor. If so, it disables those `<option>` tags, appends "(Booked)" to the text, and displays a red warning message.
+
+H. Masterclass (`masterclass.html`)
+- A static marketing page for large-scale webinars. Features a background gradient pattern, a "LIVE NOW" pulsing badge, and a centered card for the primary event with an "RSVP / Join via AWS Chime" button.
+
+5. HOW TO ADD FEATURES (GUIDE FOR AI BOTS)
+----------------------------------------
+If suggesting a new feature:
+1. To add a new App Page: You MUST use `{% extends 'base.html' %}` and put the layout inside `{% block app_content %}` (NOT `content`). This ensures the new page renders within the 9-column grid, keeping the Sidebar intact.
+2. To edit the Navbar: Modify `base.html`. Make sure to add the new link to both the Authenticated section and (if public) the Guest section.
+3. CSS Utilities: The app heavily relies on standard Bootstrap 5 classes (`mb-3`, `p-4`, `d-flex`, `justify-content-between`, `rounded-pill`). Custom colors like `btn-primary-custom`, `text-muted-custom`, and `glass-card` are defined in `/static/css/style.css`.
+4. Theming: Do not use dark mode classes (`text-light`, `bg-dark`). The platform enforces a white/light-grey background aesthetic for professional readability.
+5. Database changes: To add new tables or columns, you must modify `init_db.py` and write the corresponding raw SQL queries in `app.py`, as the project currently uses standard `sqlite3` without an ORM like SQLAlchemy.

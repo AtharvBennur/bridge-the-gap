@@ -1,0 +1,182 @@
+AWS PROJECT REPORT: BridgeTheGap
+================================
+
+1) EXECUTIVE AWS SUMMARY
+------------------------
+BridgeTheGap is designed as an AWS-ready mentorship platform, but the current implementation uses local Flask + SQLite with AWS service behavior simulated through placeholders, UI messages, and mock processing. The architecture intent is clear and maps well to AWS managed services for storage, identity verification, real-time sessions, AI summarization, and messaging.
+
+Current state:
+- "AWS-integrated UX" is present.
+- "AWS production integration" is not yet fully implemented.
+
+
+2) AWS SERVICE MAPPING (CURRENT VS TARGET)
+------------------------------------------
+A) Amazon S3 (Verification Vault)
+- Current behavior:
+  - `upload_verification_docs()` in `boto3_services.py` prints placeholder logs.
+  - Returns synthetic URI format: `s3://bridgethegap-vault/user_<id>/<file_name>`.
+  - URI is saved in `documents.s3_link`.
+- Target production behavior:
+  - Use `boto3.client('s3').upload_fileobj()` with secure bucket policy, server-side encryption, and object metadata.
+  - Store canonical object keys and signed URL strategy for controlled read access.
+
+B) Amazon Rekognition (ID verification)
+- Current behavior:
+  - Simulated verification logs in `upload_verification_docs()`.
+  - No real image analysis or confidence scoring.
+- Target production behavior:
+  - Run Rekognition identity/document checks after upload.
+  - Persist confidence/decision reason for auditability.
+
+C) Amazon Chime (meeting experience)
+- Current behavior:
+  - Meeting page labels/simulates Chime video presence.
+  - Masterclass page simulates "Join via AWS Chime".
+- Target production behavior:
+  - Create meeting/attendee resources dynamically.
+  - Enforce participant authorization and session expiry.
+
+D) Amazon SNS (notifications)
+- Current behavior:
+  - Flash messages mention SNS notifications on accept/cancel actions.
+  - No live publish calls.
+- Target production behavior:
+  - Publish transactional SMS/email events on session state changes.
+  - Add retry and dead-letter routing if asynchronous fanout is introduced.
+
+E) Amazon Bedrock (AI summary)
+- Current behavior:
+  - `/api/generate_summary/<id>` sleeps 2 seconds and writes fixed summary text.
+- Target production behavior:
+  - Invoke Bedrock model with transcript/context payload.
+  - Persist prompt metadata and model response for traceability.
+
+F) Amazon Polly (audio recap)
+- Current behavior:
+  - Tracker page includes a button that triggers a mock "Playing Audio Recap" alert.
+- Target production behavior:
+  - Convert generated text summary to speech.
+  - Store generated audio in S3 with restricted access.
+
+G) AWS AppSync (collaborative whiteboard)
+- Current behavior:
+  - Whiteboard captures stroke payloads client-side (`strokes` array).
+  - Comments indicate payload can be sent via AppSync in future.
+- Target production behavior:
+  - Use GraphQL subscriptions for live collaborative drawing sync.
+
+H) Amazon DynamoDB (ratings/matching metrics)
+- Current behavior:
+  - `update_rating_metrics()` is a placeholder logging function.
+  - Real persistence is in SQLite `users` table (`avg_rating`, `review_count`).
+- Target production behavior:
+  - Store denormalized rating/match indexes for fast listing/filtering at scale.
+
+
+3) CODE-LEVEL AWS TOUCHPOINTS
+-----------------------------
+Primary AWS-related files and hooks:
+- `boto3_services.py`
+  - `upload_verification_docs(file_name, user_id)` -> S3/Rekognition placeholder.
+  - `update_rating_metrics(user_id, avg_rating, review_count)` -> DynamoDB placeholder.
+- `app.py`
+  - `setup_profile()` calls upload helper for govt ID, education docs, work certs.
+  - `accept_session()` and `cancel_session()` announce SNS behavior in flash messages.
+  - `masterclass()` and `meeting()` represent Chime-driven UX.
+  - `generate_summary()` explicitly simulates Bedrock.
+  - `rate_session()` optionally invokes rating-metrics update hook.
+- Templates:
+  - `meeting.html`, `masterclass.html`, `tracker.html`, `landing.html` reference AWS capabilities in user experience.
+
+
+4) TARGET AWS REFERENCE ARCHITECTURE (REPORTING VIEW)
+-----------------------------------------------------
+Recommended production design:
+- Edge/web:
+  - CloudFront + WAF + ALB
+- App runtime:
+  - Flask app containerized on ECS Fargate (or Lambda + API Gateway if re-architected)
+- Data:
+  - Primary relational data in RDS PostgreSQL or Aurora
+  - Optional DynamoDB table(s) for high-throughput denormalized read models
+- Documents:
+  - S3 bucket(s) with KMS encryption, lifecycle, object lock (if compliance requires immutability)
+- Async/eventing:
+  - EventBridge for domain events (session requested/accepted/ended)
+  - SNS/SQS for fanout + retries
+- AI/media:
+  - Bedrock for text summary generation
+  - Transcribe (optional) for transcript extraction
+  - Polly for audio recap generation
+- Real-time:
+  - Chime SDK for calls
+  - AppSync (or WebSocket service) for whiteboard collaboration
+- Security/ops:
+  - IAM least privilege, Secrets Manager, CloudWatch logs/metrics, X-Ray tracing
+
+
+5) SECURITY AND COMPLIANCE GAP ANALYSIS
+---------------------------------------
+Current security gaps relevant to AWS migration:
+- Plain-text password storage (must migrate to hashed + salted passwords).
+- No explicit file-type/content scanning before acceptance.
+- No tenant-level access controls on document retrieval.
+- No secrets management strategy shown for AWS credentials.
+- Limited route-level authorization checks for session ownership on some pages.
+
+Recommended controls:
+- Password hashing (`bcrypt`/`argon2`), secure session config, CSRF protection.
+- S3 pre-signed uploads with strict MIME and size validation.
+- Rekognition + optional AV scanning workflow for uploads.
+- IAM role-based access from compute layer; no long-lived static keys.
+- Structured audit logs for verification, meeting joins, and rating updates.
+
+
+6) AWS IMPLEMENTATION ROADMAP
+-----------------------------
+Phase 1: Foundation
+- Move secrets to AWS Secrets Manager.
+- Introduce IAM roles and environment-based configuration.
+- Add structured logging + CloudWatch integration.
+
+Phase 2: Trust Vault hardening
+- Implement real S3 uploads.
+- Add Rekognition verification pass/fail metadata persistence.
+- Add secure document access pattern (signed URLs, short TTL).
+
+Phase 3: Engagement infrastructure
+- Implement SNS notification publishing on booking lifecycle events.
+- Integrate real Chime meeting creation and attendee tokens.
+
+Phase 4: AI and productivity
+- Replace mock summary with Bedrock inference.
+- Optionally add Polly audio generation for accepted summaries.
+
+Phase 5: Scale and resilience
+- Migrate from SQLite to managed data store.
+- Add async event pipeline with retries and dead-letter queues.
+- Add dashboards/alarms and error-budget SLO reporting.
+
+
+7) REPORTING METRICS (AWS-READY KPI SET)
+----------------------------------------
+Suggested metrics for monthly reporting:
+- Verification funnel:
+  - registrations -> profile completion -> doc verification success rate
+- Marketplace and sessions:
+  - booking request volume, acceptance rate, average response latency
+- Quality:
+  - average mentor/student ratings, review completion rate
+- Reliability:
+  - API success rate, p95 latency, failed job counts
+- Cost governance:
+  - S3 storage growth, Bedrock token usage, Chime session minutes, SNS publish volume
+
+
+8) CURRENT CONCLUSION
+---------------------
+BridgeTheGap has a strong AWS-aligned product blueprint and a working local MVP. For reporting, it should be classified as:
+- Application maturity: functional MVP
+- AWS maturity: design-complete, integration-partial (mock-heavy)
+- Next milestone: production-grade AWS service integration with security hardening and observability.
