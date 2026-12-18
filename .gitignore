@@ -1,5 +1,6 @@
 # Virtual Environment
 venv/
+.venv/
 env/
 ENV/
 
@@ -30,4 +31,3 @@ Thumbs.db
 # Environment variables
 .env
 .env.local
-.env.example
