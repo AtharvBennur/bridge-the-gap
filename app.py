@@ -5,17 +5,10 @@ import sqlite3
 from flask import Flask, render_template, request, redirect, url_for, flash, session
 from functools import wraps
 from boto3_services import upload_verification_docs, generate_ai_summary, publish_notification, update_rating_metrics
+from firebase_db import FirebaseIntegrityError, get_db
 
 app = Flask(__name__)
 app.secret_key = 'super_secret_dummy_key_for_flash_messages'
-DB_PATH = 'bridgethegap.db'
-
-# --- DB HELPER ---
-def get_db():
-    conn = sqlite3.connect(DB_PATH)
-    conn.row_factory = sqlite3.Row
-    return conn
-
 # --- AUTH DECORATOR ---
 def login_required(f):
     @wraps(f)
@@ -258,7 +251,7 @@ def register():
             
             flash('Registration successful. Please complete your verification profile.', 'success')
             return redirect(url_for('setup_profile'))
-        except sqlite3.IntegrityError:
+        except FirebaseIntegrityError:
             flash('Email already exists.', 'danger')
         finally:
             conn.close()

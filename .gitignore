@@ -31,3 +31,11 @@ Thumbs.db
 # Environment variables
 .env
 .env.local
+
+# Terraform local state and providers
+.terraform/
+*.tfstate
+*.tfstate.*
+
+# Firebase service-account credentials
+.firebase/

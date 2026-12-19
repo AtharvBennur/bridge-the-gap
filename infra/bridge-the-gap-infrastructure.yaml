@@ -1,0 +1,156 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: One-click AWS infrastructure for BridgeTheGap.
+
+Parameters:
+  AwsRegion:
+    Type: String
+    Default: us-east-1
+    AllowedValues:
+      - us-east-1
+    Description: AWS region for the BridgeTheGap resources.
+
+  AwsAccountId:
+    Type: String
+    Default: "482314592899"
+    AllowedPattern: "^[0-9]{12}$"
+    ConstraintDescription: AWS account ID must contain exactly 12 digits.
+
+  S3BucketName:
+    Type: String
+    Default: bridgethegap-vault-a6811515
+    AllowedPattern: "^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$"
+    Description: Globally unique private S3 bucket name.
+
+  DynamoDBTableName:
+    Type: String
+    Default: rating-metrics
+    MinLength: 3
+    MaxLength: 255
+    Description: DynamoDB table name.
+
+  SnsTopicName:
+    Type: String
+    Default: bridgethegap-notifications
+    AllowedPattern: "^[A-Za-z0-9_-]{1,256}$"
+    Description: SNS notification topic name.
+
+  IamAdminUserName:
+    Type: String
+    Default: BridgeTheGapAdmin
+    AllowedPattern: "^[A-Za-z0-9+=,.@_-]{1,64}$"
+    Description: Name of the IAM administrator user created for this project.
+
+Resources:
+  VerificationVault:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BucketName: !Ref S3BucketName
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      Tags:
+        - Key: Project
+          Value: BridgeTheGap
+
+  RatingMetricsTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      TableName: !Ref DynamoDBTableName
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: user_id
+          AttributeType: N
+      KeySchema:
+        - AttributeName: user_id
+          KeyType: HASH
+      Tags:
+        - Key: Project
+          Value: BridgeTheGap
+
+  NotificationTopic:
+    Type: AWS::SNS::Topic
+    Properties:
+      TopicName: !Ref SnsTopicName
+      Tags:
+        - Key: Project
+          Value: BridgeTheGap
+
+  BridgeTheGapAdminUser:
+    Type: AWS::IAM::User
+    DeletionPolicy: Delete
+    Properties:
+      UserName: !Ref IamAdminUserName
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/AdministratorAccess
+      Tags:
+        - Key: Project
+          Value: BridgeTheGap
+
+  BridgeTheGapAdminAccessKey:
+    Type: AWS::IAM::AccessKey
+    Properties:
+      UserName: !Ref BridgeTheGapAdminUser
+
+  BridgeTheGapAdminCredentials:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Name: !Sub "${IamAdminUserName}-credentials"
+      Description: Programmatic credentials for the BridgeTheGap administrator IAM user.
+      SecretString: !Sub |
+        {
+          "AWS_ACCESS_KEY_ID": "${BridgeTheGapAdminAccessKey}",
+          "AWS_SECRET_ACCESS_KEY": "${BridgeTheGapAdminAccessKey.SecretAccessKey}"
+        }
+      Tags:
+        - Key: Project
+          Value: BridgeTheGap
+
+Outputs:
+  AwsDefaultRegion:
+    Description: Region value for the application environment file.
+    Value: !Ref AwsRegion
+
+  S3BucketNameOutput:
+    Description: S3 verification-vault bucket name.
+    Value: !Ref VerificationVault
+
+  DynamoDBTableNameOutput:
+    Description: DynamoDB rating-metrics table name.
+    Value: !Ref RatingMetricsTable
+
+  SnsTopicArnOutput:
+    Description: SNS notification topic ARN.
+    Value: !Ref NotificationTopic
+
+  EnvironmentFileValues:
+    Description: Copy these values into the BridgeTheGap .env file.
+    Value: !Sub |
+      AWS_DEFAULT_REGION=${AwsRegion}
+
+      AWS_S3_BUCKET_NAME=${S3BucketName}
+
+      AWS_DYNAMODB_TABLE_NAME=${DynamoDBTableName}
+
+      AWS_SNS_TOPIC_ARN=arn:${AWS::Partition}:sns:${AwsRegion}:${AwsAccountId}:${SnsTopicName}
+
+  AdminUserNameOutput:
+    Description: IAM administrator user name.
+    Value: !Ref BridgeTheGapAdminUser
+
+  AdminAccessKeyIdOutput:
+    Description: IAM administrator access key ID.
+    Value: !Ref BridgeTheGapAdminAccessKey
+
+  AdminCredentialsSecretArn:
+    Description: Secrets Manager ARN containing AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY.
+    Value: !Ref BridgeTheGapAdminCredentials

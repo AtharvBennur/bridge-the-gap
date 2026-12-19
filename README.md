@@ -64,6 +64,20 @@ The project contains optional AWS integration hooks for S3, Rekognition, DynamoD
 
 These features depend on valid AWS credentials and provisioned AWS resources. AWS credentials must not be committed to Git.
 
+## Firebase Firestore
+
+The application uses Firebase Admin and Cloud Firestore for its shared database.
+
+Set `FIREBASE_PROJECT_ID` and `FIREBASE_CREDENTIALS_PATH` in `.env`. The service-account
+JSON is stored locally under `.firebase/` and is ignored by Git.
+
+To migrate the seeded SQLite database:
+
+```powershell
+python init_db.py
+python migrate_sqlite_to_firebase.py
+```
+
 ## Getting Started
 
 ### 1. Clone the repository
@@ -165,11 +179,10 @@ These accounts are for local demonstration only.
 BridgeTheGap/
 |-- app.py                  # Flask application and routes
 |-- init_db.py              # SQLite schema and demo data
-|-- bridgethegap.db         # Local SQLite database
 |-- boto3_services.py       # Optional AWS service helpers
-|-- init_aws.py             # Optional AWS resource setup
 |-- requirements.txt        # Python dependencies
 |-- .env.example            # Safe environment variable template
+|-- infra/                  # Single CloudFormation AWS template
 |-- static/
 |   `-- css/style.css       # Custom styles
 `-- templates/
@@ -182,19 +195,29 @@ BridgeTheGap/
 
 ## AWS Resource Setup
 
-To initialize the optional AWS resources:
+The AWS resources are managed by the single CloudFormation template in `infra/`.
 
 ```powershell
-python init_aws.py
+aws cloudformation deploy `
+  --template-file infra/bridge-the-gap-infrastructure.yaml `
+  --stack-name bridgethegap-infrastructure `
+  --region us-east-1 `
+  --capabilities CAPABILITY_NAMED_IAM `
+  --parameter-overrides `
+    AwsAccountId=482314592899 `
+    S3BucketName=bridgethegap-vault-a6811515 `
+    DynamoDBTableName=rating-metrics `
+    SnsTopicName=bridgethegap-notifications `
+    IamAdminUserName=BridgeTheGapAdmin
 ```
 
-This script can create an S3 bucket, DynamoDB table, and SNS topic using valid AWS credentials. It uses:
+In the CloudFormation console, open the **Outputs** tab and copy `EnvironmentFileValues` into the project `.env` file. The template creates:
 
 - DynamoDB table: `rating-metrics`
 - SNS topic: `bridgethegap-notifications`
-- S3 bucket: dynamically generated name beginning with `bridgethegap-vault-`
-
-Review AWS costs and permissions before provisioning resources.
+- A private, encrypted S3 bucket with a globally unique name beginning with `bridgethegap-vault-`
+- IAM administrator user `BridgeTheGapAdmin`
+- A Secrets Manager secret containing `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`
 
 ## Development Notes
 
